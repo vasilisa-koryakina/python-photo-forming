@@ -1,0 +1,71 @@
+import cv2
+import os
+
+# Загружаем каскад Хаара для обнаружения лиц
+face_cascade = cv2.CascadeClassifier('haarcascade_frontalface_default.xml')
+
+# Создаем объект для работы с камерой
+cap = cv2.VideoCapture(0)
+
+if not cap.isOpened():
+    print("Не удалось открыть камеру")
+    exit()
+
+# Создаем папку для сохранения фотографий (если ее нет)
+output_folder = "captured_faces"
+if not os.path.exists(output_folder):
+    os.makedirs(output_folder)
+
+# Переменная для отслеживания, было ли лицо достаточно стабильным
+face_stable_count = 0
+FACE_STABLE_THRESHOLD = 20  # Количество кадров, в течение которых лицо должно быть стабильным
+face_detected = False  # Флаг для отслеживания, было ли лицо обнаружено хотя бы раз.
+image_count = 0  # Счетчик изображений, чтобы давать им уникальные имена
+photo_taken = False # Флаг, что фото уже сделано
+
+def save_face(frame, image_count):
+    """Сохраняет кадр с лицом в файл."""
+    filename = os.path.join(output_folder, f"face_{image_count}.jpg")
+    cv2.imwrite(filename, frame)
+    print(f"Сохранено изображение: {filename}")
+
+
+while True:
+    ret, frame = cap.read()
+    if not ret:
+        print("Не удалось захватить кадр")
+        break
+
+    # Преобразуем изображение в оттенки серого (для работы каскада Хаара)
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+
+    # Обнаруживаем лица на изображении
+    faces = face_cascade.detectMultiScale(gray, 1.1, 4)
+
+    if len(faces) > 0:
+        # Если лицо обнаружено
+        face_detected = True
+        (x, y, w, h) = faces[0]  # Берем только первое лицо (можно изменить)
+        cv2.rectangle(frame, (x, y), (x + w, y + h), (255, 0, 0), 2)  # Красный прямоугольник
+        face_stable_count += 1  # Увеличиваем счетчик стабильности лица
+    else:
+        # Если лицо не обнаружено, сбрасываем счетчик стабильности
+        face_stable_count = 0
+
+    # Проверяем, было ли лицо стабильным достаточно долго
+    if face_detected and face_stable_count >= FACE_STABLE_THRESHOLD and not photo_taken:
+        save_face(frame, image_count)
+        image_count += 1
+        photo_taken = True  # Устанавливаем флаг, что фото сделано
+        face_stable_count = 0  # Сбрасываем счетчик после сохранения
+        face_detected = False # Сбрасываем флаг обнаружения.
+
+    # Отображаем кадр с прямоугольниками
+    cv2.imshow("Камера", frame)
+
+    # Выход по нажатию клавиши 'q' или если фото уже сделано
+    if cv2.waitKey(1) & 0xFF == ord('q') or photo_taken:
+        break
+
+cap.release()
+cv2.destroyAllWindows()
